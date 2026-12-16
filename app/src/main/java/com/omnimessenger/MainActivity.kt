@@ -51,6 +51,19 @@ private fun OmniScreen() {
     var status by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var showInbox by remember { mutableStateOf(false) }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var selectedPackages by remember {
+        mutableStateOf(context.getSharedPreferences("omni_prefs", 0)
+            .getStringSet("selected_packages", emptySet())?.toSet() ?: emptySet())
+    }
+    val launchableApps = remember {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        context.packageManager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(context.packageManager).toString() }
+            .distinctBy { it.first }
+            .filter { it.first != context.packageName }
+            .sortedBy { it.second.lowercase() }
+    }
 
     val platforms = messages.map { it.appName }.distinct().sorted()
     val replyReady = messages.count { it.replyPendingIntent != null && it.remoteInputs.isNotEmpty() }
@@ -80,9 +93,19 @@ private fun OmniScreen() {
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("PLATFORMS", color = Emerald, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
-                    Text("Manage access", color = Emerald)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showAppPicker = true }) { Text("Choose apps", color = Emerald) }
+                    TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
+                        Text("Permission", color = Emerald)
+                    }
                 }
+            }
+            if (selectedPackages.isNotEmpty()) {
+                Text(selectedPackages.size.toString() + " apps selected", color = Muted, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(bottom = 8.dp))
+            } else {
+                Text("No app filter: notifications from all apps are accepted", color = Muted,
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 8.dp))
             }
             if (platforms.isEmpty()) {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
@@ -157,6 +180,42 @@ private fun OmniScreen() {
                 }
             }
         }
+    }
+
+    if (showAppPicker) {
+        val draft = remember(showAppPicker) { selectedPackages.toMutableStateList() }
+        AlertDialog(
+            onDismissRequest = { showAppPicker = false },
+            title = { Text("Choose notification apps") },
+            text = {
+                Column {
+                    Text("Select the apps OmniMessenger should keep notifications from. Android permission remains system-wide; these choices filter what OmniMessenger stores.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(launchableApps, key = { it.first }) { app ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                if (draft.contains(app.first)) draft.remove(app.first) else draft.add(app.first)
+                            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = draft.contains(app.first), onCheckedChange = {
+                                    if (it) draft.add(app.first) else draft.remove(app.first)
+                                })
+                                Text(app.second, color = Color.White)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedPackages = draft.toSet()
+                    context.getSharedPreferences("omni_prefs", 0).edit()
+                        .putStringSet("selected_packages", selectedPackages).apply()
+                    showAppPicker = false
+                    status = if (selectedPackages.isEmpty()) "App filter cleared: all apps allowed." else "App selection saved."
+                }) { Text("Save selection") }
+            },
+            dismissButton = { TextButton(onClick = { showAppPicker = false }) { Text("Cancel") } }
+        )
     }
 
     selected?.let { item ->
