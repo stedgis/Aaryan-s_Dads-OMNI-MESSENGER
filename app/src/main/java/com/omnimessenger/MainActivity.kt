@@ -2,6 +2,7 @@ package com.omnimessenger
 
 import android.app.RemoteInput
 import android.content.Intent
+import android.content.ComponentName
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -30,19 +31,37 @@ private val Emerald = Color(0xFF39D98A)
 private val Muted = Color(0xFF9EAAA7)
 
 class MainActivity : ComponentActivity() {
+    private var notificationAccessEnabled by mutableStateOf(false)
+
+    private fun refreshNotificationAccess() {
+        val enabledListeners = Settings.Secure.getString(
+            contentResolver, "enabled_notification_listeners"
+        ).orEmpty()
+        val expected = ComponentName(this, com.omnimessenger.notifications.OmniNotificationListener::class.java)
+        notificationAccessEnabled = enabledListeners.split(":").any { entry ->
+            ComponentName.unflattenFromString(entry) == expected
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refreshNotificationAccess()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 background = Ink, surface = Panel, primary = Emerald,
                 onBackground = Color.White, onSurface = Color.White
-            )) { OmniScreen() }
+            )) { OmniScreen(notificationAccessEnabled) }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshNotificationAccess()
     }
 }
 
 @Composable
-private fun OmniScreen() {
+private fun OmniScreen(notificationAccessEnabled: Boolean) {
     val context = LocalContext.current
     val messages = NotificationStore.messages
     var selected by remember { mutableStateOf<InboxMessage?>(null) }
@@ -81,21 +100,28 @@ private fun OmniScreen() {
                     Text("Messenger", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                     Text("YOUR UNIFIED COMMUNICATION HUB", color = Muted, style = MaterialTheme.typography.labelSmall)
                 }
-                Surface(color = Color(0xFF173B2D), shape = RoundedCornerShape(50)) {
-                    Text("  LOCAL  ", color = Emerald, modifier = Modifier.padding(vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
+                Surface(color = if (notificationAccessEnabled) Color(0xFF173B2D) else Panel2, shape = RoundedCornerShape(50)) {
+                    Text(if (notificationAccessEnabled) "  CONNECTED  " else "  SETUP NEEDED  ",
+                        color = if (notificationAccessEnabled) Emerald else Muted,
+                        modifier = Modifier.padding(vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
                 }
             }
             Spacer(Modifier.height(16.dp))
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp)) {
-                    Text("ONE-STEP PERMISSION SETUP", color = Emerald, fontWeight = FontWeight.Bold)
+                    Text(if (notificationAccessEnabled) "NOTIFICATION ACCESS CONNECTED" else "ONE-STEP PERMISSION SETUP",
+                        color = Emerald, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(5.dp))
-                    Text("OmniMessenger needs Android notification access. Tap below, switch OmniMessenger on, then return here.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(10.dp))
-                    Button(onClick = {
-                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Enable required access")
+                    Text(
+                        if (notificationAccessEnabled) "Permission is enabled. Choose your apps, then send a test message to create a notification."
+                        else "Tap below, switch OmniMessenger on in Android settings, then return here. The status will update automatically.",
+                        color = Muted, style = MaterialTheme.typography.bodySmall
+                    )
+                    if (!notificationAccessEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Enable required access") }
                     }
                 }
             }
@@ -164,8 +190,10 @@ private fun OmniScreen() {
                     Text("Your inbox is waiting", color = Color.White, style = MaterialTheme.typography.titleMedium)
                     Text("New notifications will appear here when access is enabled.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
-                        Text("Enable notification access")
+                    if (!notificationAccessEnabled) {
+                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
+                            Text("Open permission settings")
+                        }
                     }
                 }
             } else {
