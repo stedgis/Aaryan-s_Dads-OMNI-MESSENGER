@@ -10,6 +10,9 @@ class OmniNotificationListener : NotificationListenerService() {
     private val handler=Handler(Looper.getMainLooper())
     override fun onNotificationPosted(sbn:StatusBarNotification) {
         if(sbn.packageName==packageName) return
+        val selected = getSharedPreferences("omni_prefs", MODE_PRIVATE)
+            .getStringSet("selected_packages", emptySet()) ?: emptySet()
+        if(selected.isNotEmpty() && !selected.contains(sbn.packageName)) return
         val n=sbn.notification ?: return
         if(n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         val e=n.extras ?: return
