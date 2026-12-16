@@ -85,7 +85,21 @@ private fun OmniScreen() {
                     Text("  LOCAL  ", color = Emerald, modifier = Modifier.padding(vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp)) {
+                    Text("ONE-STEP PERMISSION SETUP", color = Emerald, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(5.dp))
+                    Text("OmniMessenger needs Android notification access. Tap below, switch OmniMessenger on, then return here.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Enable required access")
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard("MESSAGES", messages.size.toString(), "▤", Modifier.weight(1f))
                 StatCard("REPLY READY", replyReady.toString(), "↗", Modifier.weight(1f))
