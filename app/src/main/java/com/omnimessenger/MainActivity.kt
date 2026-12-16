@@ -10,90 +10,205 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omnimessenger.notifications.InboxMessage
 import com.omnimessenger.notifications.NotificationStore
-import android.os.Bundle as AndroidBundle
 
-private val Ink=Color(0xFF101316)
-private val Panel=Color(0xFF1B2226)
-private val Emerald=Color(0xFF39D98A)
+private val Ink = Color(0xFF101316)
+private val Panel = Color(0xFF1B2226)
+private val Panel2 = Color(0xFF222C30)
+private val Emerald = Color(0xFF39D98A)
+private val Muted = Color(0xFF9EAAA7)
 
-class MainActivity:ComponentActivity() {
-    override fun onCreate(savedInstanceState:Bundle?) {
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme=darkColorScheme(background=Ink,surface=Panel,primary=Emerald)) {
-                OmniScreen()
-            }
+            MaterialTheme(colorScheme = darkColorScheme(
+                background = Ink, surface = Panel, primary = Emerald,
+                onBackground = Color.White, onSurface = Color.White
+            )) { OmniScreen() }
         }
     }
 }
 
 @Composable
 private fun OmniScreen() {
-    val context= LocalContext.current
-    val messages=NotificationStore.messages
+    val context = LocalContext.current
+    val messages = NotificationStore.messages
     var selected by remember { mutableStateOf<InboxMessage?>(null) }
     var reply by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    Surface(Modifier.fillMaxSize(),color=Ink) {
-        Column(Modifier.fillMaxSize().padding(18.dp)) {
-            Text("OMNI",color=Emerald,style=MaterialTheme.typography.labelLarge)
-            Text("Messenger",style=MaterialTheme.typography.headlineLarge,color=Color.White)
-            Text("Your local notification inbox",color=Color.LightGray)
-            Spacer(Modifier.height(16.dp))
-            Row {
-                Button(onClick={context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}) { Text("Notification access") }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick={NotificationStore.clear();selected=null}) { Text("Clear") }
+    var query by remember { mutableStateOf("") }
+    var showInbox by remember { mutableStateOf(false) }
+
+    val platforms = messages.map { it.appName }.distinct().sorted()
+    val replyReady = messages.count { it.replyPendingIntent != null && it.remoteInputs.isNotEmpty() }
+    val filtered = messages.filter {
+        query.isBlank() || listOf(it.appName, it.title, it.body).any { value ->
+            value.contains(query, ignoreCase = true)
+        }
+    }
+
+    Surface(Modifier.fillMaxSize(), color = Ink) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("OMNI", color = Emerald, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text("Messenger", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("YOUR UNIFIED COMMUNICATION HUB", color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                Surface(color = Color(0xFF173B2D), shape = RoundedCornerShape(50)) {
+                    Text("  LOCAL  ", color = Emerald, modifier = Modifier.padding(vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
+                }
             }
-            if(status.isNotBlank()) Text(status,color=Emerald)
-            Text("INBOX · ${messages.size}",color=Emerald,modifier=Modifier.padding(vertical=12.dp))
-            if(messages.isEmpty()) Text("No notifications yet. Enable access and wait for a new message.",color=Color.LightGray)
-            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                items(messages,key={it.key}) { m ->
-                    Card(Modifier.fillMaxWidth().clickable { selected=m;reply="";status="" },colors=CardDefaults.cardColors(containerColor=Panel)) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(m.appName,color=Emerald)
-                            Text(m.title,color=Color.White,style=MaterialTheme.typography.titleMedium)
-                            Text(m.body,color=Color.LightGray)
-                            Text(if(m.replyPendingIntent!=null) "Quick reply available · tap to review" else "Notification only",color=Color.Gray)
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatCard("MESSAGES", messages.size.toString(), "▤", Modifier.weight(1f))
+                StatCard("REPLY READY", replyReady.toString(), "↗", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("PLATFORMS", color = Emerald, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
+                    Text("Manage access", color = Emerald)
+                }
+            }
+            if (platforms.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("＋", color = Emerald, style = MaterialTheme.typography.headlineMedium)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Connect your notifications", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Allow OmniMessenger to read notifications from apps you choose.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            } else {
+                platforms.forEach { app ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(color = Panel2, shape = RoundedCornerShape(10.dp)) {
+                            Text(app.take(1).uppercase(), color = Emerald, modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp), fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(app, color = Color.White, modifier = Modifier.weight(1f))
+                        Text("Notifications received", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(if (showInbox) "ALL CONVERSATIONS" else "RECENT ACTIVITY", color = Emerald, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { showInbox = !showInbox }) { Text(if (showInbox) "Dashboard" else "View all", color = Emerald) }
+            }
+            if (messages.isNotEmpty()) {
+                Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    BasicTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        decorationBox = { inner -> if (query.isEmpty()) Text("Search messages or apps…", color = Muted); inner() })
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            if (messages.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("✉", color = Muted, style = MaterialTheme.typography.displaySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Your inbox is waiting", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text("New notifications will appear here when access is enabled.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
+                        Text("Enable notification access")
+                    }
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                    items(if (showInbox) filtered else filtered.take(4), key = { it.key }) { item ->
+                        Card(onClick = { selected = item; reply = ""; status = "" },
+                            colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(item.appName, color = Emerald, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text(if (item.replyPendingIntent != null) "REPLY AVAILABLE" else "NOTIFICATION", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(item.title.ifBlank { "New message" }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(item.body, color = Muted, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                                Text("Tap to review  →", color = Emerald, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp))
+                            }
                         }
                     }
                 }
             }
+            if (status.isNotBlank()) Text(status, color = Emerald, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            if (messages.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { NotificationStore.clear(); query = ""; status = "Local inbox cleared." }) { Text("Clear inbox", color = Muted) }
+                }
+            }
         }
     }
-    selected?.let { m ->
-        AlertDialog(onDismissRequest={selected=null;confirm=false},title={Text("Review message")},
-            text={Column { Text(m.appName,color=Emerald);Text(m.title);Text(m.body)
-                if(m.replyPendingIntent!=null && m.remoteInputs.isNotEmpty()) OutlinedTextField(value=reply,onValueChange={reply=it},label={Text("Write a reply")})
-                else Text("This notification has no supported quick-reply action. Reply in the original app.")
-            }},
-            confirmButton={if(m.replyPendingIntent!=null && m.remoteInputs.isNotEmpty()) TextButton(enabled=reply.isNotBlank(),onClick={confirm=true}) { Text("Review reply") }},
-            dismissButton={TextButton(onClick={selected=null}) { Text("Close") }})
+
+    selected?.let { item ->
+        AlertDialog(onDismissRequest = { selected = null; confirm = false },
+            title = { Text("Review message") },
+            text = { Column {
+                Text(item.appName, color = Emerald)
+                Text(item.title, fontWeight = FontWeight.Bold)
+                Text(item.body)
+                Spacer(Modifier.height(10.dp))
+                if (item.replyPendingIntent != null && item.remoteInputs.isNotEmpty()) {
+                    OutlinedTextField(value = reply, onValueChange = { reply = it }, label = { Text("Write a reply") })
+                } else {
+                    Text("This notification has no supported quick-reply action. Reply in the original app.", color = Muted)
+                }
+            } },
+            confirmButton = { if (item.replyPendingIntent != null && item.remoteInputs.isNotEmpty()) TextButton(enabled = reply.isNotBlank(), onClick = { confirm = true }) { Text("Review reply") } },
+            dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } }
+        )
     }
-    if(confirm && selected!=null) {
-        AlertDialog(onDismissRequest={confirm=false},title={Text("Send this reply?")},text={Text(reply)},
-            confirmButton={TextButton(onClick={
-                val item=selected!!
+    if (confirm && selected != null) {
+        AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Send this reply?") }, text = { Text(reply) },
+            confirmButton = { TextButton(onClick = {
+                val item = selected!!
                 try {
-                    val intent=Intent()
-                    val results=Bundle()
-                    item.remoteInputs.filter { it.allowFreeFormInput }.forEach { results.putCharSequence(it.resultKey,reply) }
-                    RemoteInput.addResultsToIntent(item.remoteInputs,intent,results)
-                    item.replyPendingIntent?.send(context,0,intent)
-                    status="Reply handed to the original app; delivery is not guaranteed."
-                } catch(_:Exception) { status="Could not send: this notification action may have expired." }
-                confirm=false;selected=null
-            }) { Text("Send now") }},
-            dismissButton={TextButton(onClick={confirm=false}) { Text("Cancel") }})
+                    val intent = Intent()
+                    val results = Bundle()
+                    item.remoteInputs.filter { it.allowFreeFormInput }.forEach { results.putCharSequence(it.resultKey, reply) }
+                    RemoteInput.addResultsToIntent(item.remoteInputs, intent, results)
+                    item.replyPendingIntent?.send(context, 0, intent)
+                    status = "Reply handed to the original app; delivery is not guaranteed."
+                } catch (_: Exception) {
+                    status = "Could not send: this notification action may have expired."
+                }
+                confirm = false
+                selected = null
+            }) { Text("Send now") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun StatCard(label: String, value: String, symbol: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(symbol, color = Emerald, style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.width(7.dp))
+                Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
+            }
+            Text(value, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        }
     }
 }
